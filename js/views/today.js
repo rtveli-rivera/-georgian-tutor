@@ -178,34 +178,58 @@ export async function renderTodayView(container) {
   }
 
   // --- 4. Production ---
+  // Wrong answer → see the solution → "Try another one" serves a fresh
+  // question of the same type, until one lands (or the learner skips).
   function stepProduction(host) {
     host.append(el('h2', {}, "5' · Production: " + plan.production));
     const inner = el('div');
-    host.append(inner);
-    let spec;
-    if (plan.production === 'cluster-ladder') {
-      const ladders = DATA.pronunciation.ladders;
-      spec = ladders.length ? { type: 'cluster-ladder', ladder: ladders[Math.floor(rng() * ladders.length)] } : null;
-    } else {
-      spec = generate(plan.production, plan.week, rng);
-    }
+    const controls = el('div', { class: 'row', style: 'margin-top:12px' });
+    host.append(inner, controls);
     let advanced = false;
-    renderExercise(inner, spec, (r) => {
-      if (advanced) return;
-      advanced = true;
-      stats.production = r;
-      host.append(el('div', { class: 'row', style: 'margin-top:12px' },
-        el('button', { class: 'btn', onclick: next }, 'Next → Speaker mission')));
-    });
-    host.append(el('div', { style: 'margin-top:8px' },
-      el('button', {
+    let attempts = 0;
+
+    function skipBtn() {
+      return el('button', {
         class: 'btn secondary small', onclick: () => {
           if (advanced) return;
           advanced = true;
-          stats.production = { ok: null, skipped: true };
+          stats.production = { ok: null, skipped: true, attempts };
           next();
         },
-      }, 'Skip this one →')));
+      }, 'Skip this one →');
+    }
+
+    function advance() {
+      if (advanced) return;
+      advanced = true;
+      next();
+    }
+
+    function serve() {
+      attempts++;
+      clear(inner);
+      clear(controls);
+      controls.append(skipBtn());
+      let spec;
+      if (plan.production === 'cluster-ladder') {
+        const ladders = DATA.pronunciation.ladders;
+        spec = ladders.length ? { type: 'cluster-ladder', ladder: ladders[Math.floor(rng() * ladders.length)] } : null;
+      } else {
+        spec = generate(plan.production, plan.week, rng);
+      }
+      renderExercise(inner, spec, (r) => {
+        stats.production = { ...r, attempts };
+        clear(controls);
+        if (r.ok === false) {
+          controls.append(
+            el('button', { class: 'btn', onclick: serve }, '↻ Try another one'),
+            skipBtn());
+        } else {
+          controls.append(el('button', { class: 'btn', onclick: advance }, 'Next → Speaker mission'));
+        }
+      });
+    }
+    serve();
   }
 
   // --- 5. Speaker task ---

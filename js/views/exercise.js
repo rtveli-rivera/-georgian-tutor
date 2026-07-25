@@ -34,6 +34,16 @@ export function renderExercise(container, spec, onDone) {
 
 function once(fn) { let called = false; return (r) => { if (!called) { called = true; fn(r); } }; }
 
+// Freeze an exercise the moment its answer is revealed: no editing your old
+// answer against the solution. Buttons appended AFTER this call (self-grade,
+// audio in the feedback area) stay live.
+function lockInputs(c) {
+  c.querySelectorAll('input, textarea').forEach(x => { x.disabled = true; });
+  c.querySelectorAll('button.btn').forEach(x => { x.disabled = true; });
+  c.querySelectorAll('.choice-btn').forEach(x => { x.disabled = true; });
+  c.querySelectorAll('.word-chip').forEach(x => x.classList.add('used'));
+}
+
 function answerBox(placeholder = 'ქართულად…') {
   return el('input', { type: 'text', class: 'ka-input', placeholder, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', lang: 'ka' });
 }
@@ -55,6 +65,7 @@ function rTranslate(c, spec, done) {
   input.focus();
   function check() {
     const ok = spec.answers.some(a => normalize(a) === normalize(input.value));
+    lockInputs(c);
     clear(out);
     if (ok) {
       out.append(feedback(true, `✓ ${spec.ka}`));
@@ -68,6 +79,7 @@ function rTranslate(c, spec, done) {
     }
   }
   function reveal() {
+    lockInputs(c);
     clear(out);
     out.append(el('div', { class: 'ka-md' }, spec.ka, ' ', audioBtn(spec.ka)));
     done({ ok: false });
@@ -92,6 +104,7 @@ function rConjSlot(c, spec, done) {
   input.focus();
   function check() {
     const res = checkForm(verb, spec.screeve, spec.personIdx, input.value);
+    lockInputs(c);
     clear(out);
     out.append(res.ok
       ? feedback(true, `✓ ${res.expected}`)
@@ -122,6 +135,7 @@ function rScramble(c, spec, done) {
   function resetAll() { picked.length = 0; sync(); chipsRow.querySelectorAll('.word-chip').forEach(x => x.classList.remove('used')); }
   function check() {
     const ok = picked.join(' ') === spec.words.join(' ');
+    lockInputs(c);
     clear(out);
     out.append(ok ? feedback(true, `✓ ${spec.ka}`) : feedback(false, `✗ ${spec.ka}`),
       el('div', { class: 'row', style: 'margin-top:6px' }, audioBtn(spec.ka)));
@@ -149,12 +163,14 @@ function rGapFill(c, spec, done) {
   function full() { return spec.prompt.replace('___', spec.answers[0]); }
   function check() {
     const ok = spec.answers.some(a => normalize(a) === normalize(input.value));
+    lockInputs(c);
     clear(out);
     out.append(ok ? feedback(true, `✓ ${full()}`) : feedback(false, `✗ ${full()}`),
       el('div', { class: 'row', style: 'margin-top:6px' }, audioBtn(full())));
     done({ ok });
   }
   function reveal() {
+    lockInputs(c);
     clear(out);
     out.append(el('div', { class: 'ka-md' }, full(), ' ', audioBtn(full())));
     done({ ok: false });
@@ -182,6 +198,7 @@ function rQA(c, spec, done) {
     const mine = normalize(ta.value);
     clear(out);
     if (!mine) { out.append(feedback(false, 'Write something first — even a short answer counts.')); return; }
+    lockInputs(c);
     if (spec.model.some(m => normalize(m) === mine)) {
       out.append(feedback(true, '✓ Perfect — matches a model answer.'));
       done({ ok: true });
@@ -214,6 +231,7 @@ function rRegister(c, spec, done) {
   input.focus();
   function check() {
     const ok = normalize(input.value) === normalize(spec.answer);
+    lockInputs(c);
     clear(out);
     out.append(ok ? feedback(true, `✓ ${spec.answer}`) : feedback(false, `✗ Expected: ${spec.answer}`),
       el('div', { class: 'row', style: 'margin-top:6px' }, audioBtn(spec.answer)));
@@ -231,6 +249,7 @@ function rCloze(c, spec, done) {
       class: 'choice-btn ka-choice',
       onclick: (e) => {
         const ok = ch === spec.answer;
+        lockInputs(c);
         e.target.classList.add(ok ? 'correct' : 'wrong');
         clear(out);
         const full = spec.prompt.replace('___', spec.answer);
@@ -257,6 +276,7 @@ function rDialogueCompletion(c, spec, done) {
       class: 'choice-btn ka-choice',
       onclick: (e) => {
         const ok = ch === spec.answer;
+        lockInputs(c);
         e.target.classList.add(ok ? 'correct' : 'wrong');
         clear(out);
         out.append(ok ? feedback(true, `✓ ${spec.answer}`) : feedback(false, `✗ It was: ${spec.answer}`));
@@ -279,6 +299,7 @@ function rDescribe(c, spec, done) {
     out);
   function score() {
     const r = scoreKeywords(ta.value, spec.keywords);
+    lockInputs(c);
     clear(out);
     const pct = Math.round((r.score / r.total) * 100);
     out.append(

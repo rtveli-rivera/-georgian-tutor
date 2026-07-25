@@ -91,6 +91,9 @@ input.ka-input { font-size: 1.4rem; }
 .choice-btn { display: block; width: 100%; text-align: right; margin-top: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--ink); cursor: pointer; font-size: 1.15rem; }
 .choice-btn.correct { background: var(--green-soft); border-color: var(--green); }
 .choice-btn.wrong { background: var(--accent-soft); border-color: var(--accent); }
+.choice-btn:disabled { opacity: .55; cursor: default; }
+.choice-btn.correct:disabled, .choice-btn.wrong:disabled { opacity: 1; }
+input:disabled, textarea:disabled { opacity: .6; }
 .choice-btn.ka-choice { text-align: center; }
 
 .word-chip { display: inline-block; margin: 4px; padding: 8px 14px; background: var(--panel); border: 1.5px solid var(--border); border-radius: 10px; cursor: pointer; font-size: 1.25rem; }
