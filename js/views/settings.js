@@ -33,7 +33,7 @@ export async function renderSettingsView(container) {
     el('div', {},
       el('h3', {}, 'Daily lesson reminder'),
       el('p', { class: 'small muted' },
-        'One nudge a day (never more) until the lesson is done. Works while the app is open on any device; installed as an Android app it also fires in the background ~once a day. iPhones only remind when you open the app — Apple allows no more without a cloud server.'),
+        'One nudge a day around 6pm (never more) until the lesson is done. Works while the app is open on any device; the installed Android app fires it in the background even when closed. iPhones only remind when you open the app — Apple allows no more without a cloud server.'),
       await reminderToggle(),
       await reminderStatus()),
     el('div', {},
@@ -130,10 +130,10 @@ export async function renderSettingsView(container) {
     const msg = el('span', { class: 'small muted' });
     return el('div', { style: 'margin-top:10px' },
       line('Notification permission', d.permission, d.permission === 'granted'),
-      line('Background daily check (Android, installed app)', d.periodicSync,
-        d.periodicSync === 'registered'),
+      line(d.native ? 'Daily 6pm reminder (installed app)' : 'Background daily check (Android, installed app)',
+        d.periodicSync, d.native ? d.periodicSync.startsWith('active') : d.periodicSync === 'registered'),
       line('Last reminder shown', d.lastNotified, d.lastNotified !== 'never'),
-      d.periodicSync !== 'registered'
+      (!d.native && d.periodicSync !== 'registered')
         ? el('p', { class: 'small muted' },
           'Background checks register once the app is installed to the home screen and used a few times — Android grants them based on engagement, and decides the exact delivery moment (usually while charging or on Wi-Fi). Until then, reminders fire when you open the app.')
         : null,

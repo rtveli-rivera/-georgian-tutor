@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- Status-bar icon: Android draws it as a white alpha mask, so the ქ glyph is
+       filled solid white on a transparent background with a little safe padding. -->
+  <text x="48" y="52" font-family="Sylfaen, 'Noto Sans Georgian', 'DejaVu Sans', serif"
+        font-size="74" fill="#ffffff" text-anchor="middle" dominant-baseline="central">ქ</text>
+</svg>

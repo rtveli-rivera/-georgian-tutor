@@ -1,0 +1,9 @@
+{
+  "appId": "com.kartulicoach.app",
+  "appName": "Kartuli Coach",
+  "webDir": "www",
+  "server": {
+    "url": "https://rtveli-rivera.github.io/-georgian-tutor/",
+    "cleartext": false
+  }
+}

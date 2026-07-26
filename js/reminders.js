@@ -14,6 +14,7 @@
 
 import { getState, setState } from './db.js';
 import { dayKey } from './lesson.js';
+import * as native from './native.js';
 
 let _reg = null;
 
@@ -88,7 +89,16 @@ export async function remindersEnabled() {
 export async function setRemindersEnabled(on) {
   if (!on) {
     await setState('remindersEnabled', false);
+    if (native.isNative) await native.rearmReminders({ enabled: false }); // cancel pending
     return 'off';
+  }
+  // Native app: use the OS notification permission and pre-schedule the batch.
+  if (native.isNative) {
+    const ok = await native.requestNativePermission();
+    if (!ok) return 'denied';
+    await setState('remindersEnabled', true);
+    await native.rearmReminders({ enabled: true, now: new Date() });
+    return 'on';
   }
   if (!('Notification' in window)) return 'unsupported';
   const perm = await Notification.requestPermission();
@@ -152,7 +162,24 @@ export async function inAppDailyCheck() {
   } catch { /* notification blocked mid-flight; we'll retry on next check */ }
 }
 
+async function rearmNative() {
+  return native.rearmReminders({ enabled: await remindersEnabled(), now: new Date() });
+}
+
 export async function startReminderLoop() {
+  // Native app: the OS delivers pre-scheduled reminders even when the app is
+  // closed, so we (re-)arm the daily 6pm batch on open, on resume, and hourly
+  // instead of running the in-app web notifier (which would double-fire).
+  if (native.isNative) {
+    await native.initNative({ onResume: rearmNative });
+    rearmNative();
+    setInterval(rearmNative, 60 * 60 * 1000);
+    window.addEventListener('focus', rearmNative);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') rearmNative();
+    });
+    return;
+  }
   if (await remindersEnabled()) registerPeriodicSync(); // re-attempt every boot
   inAppDailyCheck();
   window.addEventListener('focus', inAppDailyCheck);
@@ -165,7 +192,21 @@ export async function startReminderLoop() {
 // --- Settings diagnostics ---------------------------------------------------
 
 export async function reminderDiagnostics() {
+  // Native app: report the OS notification permission and that delivery is
+  // OS-scheduled (no service-worker periodic sync involved).
+  if (native.isNative) {
+    const st = await native.nativeNotificationStatus();
+    return {
+      native: true,
+      enabled: await remindersEnabled(),
+      permission: st.code === 'active' ? 'granted' : st.code === 'blocked' ? 'denied' : 'default',
+      swActive: true,
+      periodicSync: st.code === 'active' ? 'active (OS-scheduled 6pm)' : 'inactive',
+      lastNotified: (await getState('notifyLog', {})).lesson || 'OS-scheduled',
+    };
+  }
   const d = {
+    native: false,
     enabled: await remindersEnabled(),
     permission: ('Notification' in window) ? Notification.permission : 'unsupported',
     swActive: !!(_reg && _reg.active),
@@ -182,6 +223,10 @@ export async function reminderDiagnostics() {
 }
 
 export async function sendTestNotification() {
+  if (native.isNative) {
+    const ok = await native.sendTestNotification();
+    return ok ? 'sent' : 'denied';
+  }
   if (!('Notification' in window)) return 'unsupported';
   if (Notification.permission !== 'granted') {
     const p = await Notification.requestPermission();
