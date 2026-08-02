@@ -7,7 +7,9 @@ import { allCards, reviewsSince, introduceVocab } from './cards.js';
 import { buildQueue, DAY } from './srs.js';
 
 export function dayKey(d = new Date()) {
-  return d.toISOString().slice(0, 10);
+  // LOCAL-time day key (matches sw.js) — "today" is what the learner's clock
+  // says, not UTC. An evening session must not belong to tomorrow.
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 // Deterministic per-day RNG so the lesson doesn't reshuffle on every reload.
@@ -50,11 +52,14 @@ const PRODUCTION_ROTATION = [
   'free-talk',      // Sat
 ];
 
-export async function generateToday() {
+// Generates the lesson for a given calendar day (defaults to today). Passing
+// an earlier date lets an unfinished lesson be resumed and completed later —
+// same production type and mission as that day would have had.
+export async function generateToday(dateStr = dayKey()) {
   const week = await currentWeek();
-  const today = dayKey();
-  const rng = seededRng(today);
-  const dow = new Date().getDay();
+  const today = dateStr;
+  const rng = seededRng(dateStr);
+  const dow = new Date(dateStr + 'T12:00:00').getDay();
 
   // --- 1. Warm-up: 3 sentences from yesterday's reviews (fallback: this week's dialogue) ---
   const since = Date.now() - 36 * 60 * 60 * 1000;

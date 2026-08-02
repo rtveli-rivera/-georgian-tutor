@@ -18,14 +18,42 @@ const STEP_META = [
 
 export async function renderTodayView(container) {
   clear(container);
-  const plan = await generateToday();
+  const today = dayKey();
+  const log = await getState('lessonLog', {});
+  const saved = await getState('dayProgress', null);
+
+  // An unfinished lesson from an earlier day stays claimable — today's lesson
+  // queues up behind it. (Maybe the speaker wasn't around that day.)
+  const backlog = !!(saved && saved.date !== today && (saved.maxStep || 0) > 0
+    && !(log[saved.date] && log[saved.date].completed));
+  if (backlog) {
+    container.append(el('div', { class: 'card' },
+      el('h2', {}, `⏸ Unfinished lesson from ${saved.date}`),
+      el('p', { class: 'muted' },
+        'You were partway through this one. Finish it first — today’s fresh lesson is waiting right behind it. ',
+        'No speaker available for the mission? Use “Save for later & finish”.'),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn', onclick: () => renderWizard(container, saved.date, saved) }, '▶ Finish that lesson'),
+        el('button', {
+          class: 'btn secondary', onclick: async () => {
+            await setState('dayProgress', null);
+            renderWizard(container, today, null);
+          },
+        }, 'Discard it — start today fresh'))));
+    return;
+  }
+  renderWizard(container, today, saved && saved.date === today ? saved : null);
+}
+
+async function renderWizard(container, dateStr, saved) {
+  clear(container);
+  const plan = await generateToday(dateStr);
   const rng = seededRng(plan.date + ':prod');
   const doneLog = await getState('lessonLog', {});
 
   // Resume where you left off: the day's position survives closing the app,
   // navigating away, or reloading. Card grades were always saved per swipe.
-  const saved = await getState('dayProgress', null);
-  const resume = !!(saved && saved.date === plan.date);
+  const resume = !!saved;
   let step = resume ? Math.min(saved.step || 0, STEP_META.length) : 0;
   let maxStep = resume ? Math.max(saved.maxStep || 0, step) : 0;
   const stats = (resume && saved.stats) ? saved.stats : { reviews: null, production: null };
@@ -278,7 +306,7 @@ export async function renderTodayView(container) {
   async function finish() {
     const log = await getState('lessonLog', {});
     log[plan.date] = {
-      completed: true, week: plan.week,
+      completed: true, week: plan.week, late: plan.date !== dayKey(),
       reviews: stats.reviews, production: plan.production, productionResult: stats.production,
     };
     await setState('lessonLog', log);
@@ -294,11 +322,14 @@ export async function renderTodayView(container) {
   function renderDone(streak) {
     renderHeader();
     clear(body);
+    const isLate = plan.date !== dayKey();
     body.append(el('div', { class: 'card', style: 'text-align:center' },
-      el('h2', {}, 'გილოცავ! Lesson complete 🎉'),
+      el('h2', {}, isLate ? `გილოცავ! ${plan.date} finished 🎉` : 'გილოცავ! Lesson complete 🎉'),
       streak ? el('p', { class: 'muted' }, `Streak: 🔥 ${streak.count} day${streak.count === 1 ? '' : 's'}`) : null,
-      el('p', { class: 'ka-md' }, 'ხვალამდე! ', audioBtn('ხვალამდე!')),
-      el('p', { class: 'en small' }, 'See you tomorrow! (You can still tap any step above to revisit it.)')));
+      isLate
+        ? el('button', { class: 'btn', style: 'margin-top:8px', onclick: () => renderTodayView(container) }, "▶ Start today's lesson")
+        : el('p', { class: 'ka-md' }, 'ხვალამდე! ', audioBtn('ხვალამდე!')),
+      el('p', { class: 'en small' }, isLate ? 'That backlog is cleared — today’s lesson is ready.' : 'See you tomorrow! (You can still tap any step above to revisit it.)')));
   }
 
   function stepDone(host) {

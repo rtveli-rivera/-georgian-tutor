@@ -1,12 +1,12 @@
 // app.js — shell: load data, init voice, route between views.
-const APP_VERSION = '1.0.12';
+const APP_VERSION = '1.0.13';
 export { APP_VERSION };
 import { loadData, DATA } from './data.js';
 import { initServiceWorker, startReminderLoop } from './reminders.js';
 import { initAzureTts } from './azuretts.js';
 import { voicesReady } from './tts.js';
 import { el, clear } from './ui.js';
-import { getStreak } from './lesson.js';
+import { getStreak, dayKey } from './lesson.js';
 import { renderTodayView } from './views/today.js';
 import { renderReviewView } from './views/review.js';
 import { renderPracticeView } from './views/practice.js';
@@ -58,9 +58,24 @@ async function boot() {
     btn.addEventListener('click', () => show(btn.dataset.view));
   });
   show('today');
+
+  // Installed apps resume with days-old DOM: when the calendar day changes
+  // while we were backgrounded, re-render so yesterday's lesson isn't shown
+  // as if it were today's.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && dayKey() !== renderedDay) {
+      renderedDay = dayKey();
+      show(currentView);
+    }
+  });
 }
 
+let currentView = 'today';
+let renderedDay = dayKey();
+
 async function show(name) {
+  currentView = name;
+  renderedDay = dayKey();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
   clear(main);
   try {
