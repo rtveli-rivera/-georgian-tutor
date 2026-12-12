@@ -22,6 +22,7 @@ export function renderExercise(container, spec, onDone) {
     case 'conj-slot': return rConjSlot(container, spec, done);
     case 'scramble': return rScramble(container, spec, done);
     case 'vocab-sprint': return rVocabSprint(container, spec, done);
+    case 'speed-round': return rSpeedRound(container, spec, done);
     case 'gap-fill': return rGapFill(container, spec, done);
     case 'qa': return rQA(container, spec, done);
     case 'register': return rRegister(container, spec, done);
@@ -211,6 +212,80 @@ function rVocabSprint(c, spec, done) {
         queue.push(item);
       }
       round();
+    }
+  }
+}
+
+// --- KA→EN speed round: timed recognition ---
+function rSpeedRound(c, spec, done) {
+  const items = spec.items;
+  const perWord = (spec.secondsPerWord || 5) * 1000;
+  let idx = 0, right = 0, timer = null;
+  const times = [];
+  const stage = el('div');
+  c.append(
+    el('p', { class: 'muted' }, `⏱ ${items.length} words · ${spec.secondsPerWord || 5}s each. The meaning should arrive before the bar runs out.`),
+    stage);
+  word();
+
+  function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+  function word() {
+    stopTimer();
+    clear(stage);
+    if (idx >= items.length) {
+      const avg = times.length ? (times.reduce((a, b) => a + b, 0) / times.length / 1000).toFixed(1) : '—';
+      stage.append(feedback(right >= Math.ceil(items.length * 0.75),
+        `${right}/${items.length} correct · avg ${avg}s per word${right === items.length ? ' — მკითხველი ხარ! 🎉' : ''}`));
+      done({ ok: right >= Math.ceil(items.length * 0.75), score: `${right}/${items.length}` });
+      return;
+    }
+    const item = items[idx];
+    const started = Date.now();
+    let settled = false;
+    const barFill = el('div', { style: 'width:100%' });
+    const bar = el('div', { class: 'progressbar', style: 'margin-top:14px' }, barFill);
+    const out = el('div');
+    const choiceEls = item.choices.map(ch => el('button', {
+      class: 'choice-btn', style: 'text-align:center;font-size:1rem',
+      onclick: (e) => settle(ch === item.en, e.target),
+    }, ch));
+    stage.append(
+      el('p', { class: 'small muted' }, `word ${idx + 1}/${items.length} · ✓ ${right}`),
+      el('div', { class: 'ka', style: 'text-align:center;margin:10px 0' }, item.ka),
+      bar, ...choiceEls, out);
+
+    timer = setInterval(() => {
+      if (!stage.isConnected) { stopTimer(); return; } // view was left mid-round
+      const left = 1 - (Date.now() - started) / perWord;
+      barFill.style.width = Math.max(0, left * 100) + '%';
+      if (left <= 0) settle(false, null, true);
+    }, 100);
+
+    async function settle(ok, btn, timedOut = false) {
+      if (settled) return;
+      settled = true;
+      stopTimer();
+      choiceEls.forEach(b => { b.disabled = true; if (b.textContent === item.en) b.classList.add('correct'); });
+      if (btn && !ok) btn.classList.add('wrong');
+      if (ok) { right++; times.push(Date.now() - started); }
+      else {
+        out.append(el('p', { class: 'small', style: 'color:var(--accent);margin:6px 0 0' },
+          (timedOut ? '⏱ Time! ' : '') + `${item.ka} = ${item.en}` + (item.pron ? ` · 🗣 ${item.pron}` : '')));
+        // Same deal as the sprint: a recognition miss is a lapse.
+        if (item.cardId) {
+          try {
+            const card = await get('cards', item.cardId);
+            if (card) {
+              card.srs = schedule(card.srs, 1);
+              await saveCard(card);
+              await logReview(card.id, 1, card.front);
+            }
+          } catch { /* non-fatal */ }
+        }
+      }
+      idx++;
+      setTimeout(word, ok ? 450 : 1400);
     }
   }
 }

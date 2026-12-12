@@ -104,6 +104,44 @@ export async function buildVocabSprint(rng, count = 10) {
   return { type: 'vocab-sprint', skill: 'vocab', items };
 }
 
+// --- KA→EN speed round: timed recognition (Practice tab only) ---
+// Flash the Georgian, beat the clock: builds the reading/listening speed
+// that turns "I know this word… give me a second" into instant meaning.
+// All introduced single words qualify (recognition speed matters for
+// function words too); distractors prefer the same part of speech.
+export async function buildSpeedRound(rng, count = 15, secondsPerWord = 5) {
+  const { getState } = await import('./db.js');
+  const { allCards } = await import('./cards.js');
+  const introduced = new Set(await getState('introducedVocab', []));
+  const srsByRef = new Map();
+  for (const card of await allCards()) {
+    if (card.type === 'vocab') srsByRef.set(card.refId, { card, srs: card.srs });
+  }
+
+  const pool = DATA.vocab.filter(v => introduced.has(v.id) && !v.ka.includes(' '));
+  if (pool.length < 8) return null; // needs enough words for real distractors
+
+  const scored = pool.map(v => {
+    const s = srsByRef.get(v.id);
+    const lapses = s ? (s.srs.lapses || 0) : 0;
+    const ease = s ? s.srs.ease : 2.5;
+    return { v, cardId: s ? s.card.id : null, score: lapses + (2.5 - ease) + rng() * 2 };
+  }).sort((a, b) => b.score - a.score);
+
+  const picked = scored.slice(0, Math.min(count, pool.length));
+  const items = picked.map(x => {
+    const samePos = pool.filter(o => o.id !== x.v.id && o.pos === x.v.pos && o.en !== x.v.en);
+    const anyPos = pool.filter(o => o.id !== x.v.id && o.en !== x.v.en);
+    const distractors = shuffled(samePos.length >= 3 ? samePos : anyPos, rng)
+      .slice(0, 3).map(o => o.en);
+    return {
+      ka: x.v.ka, en: x.v.en, pron: x.v.pron, cardId: x.cardId,
+      choices: shuffled([x.v.en, ...distractors], rng),
+    };
+  });
+  return { type: 'speed-round', skill: 'vocab', secondsPerWord, items };
+}
+
 // --- Fill the gap, WRITING it (workbook-style, à la Javakhidze) ---
 // Half the items come from the curated grammar drills (typed instead of
 // multiple-choice), half are vocab sentences with the headword blanked out.
@@ -255,6 +293,7 @@ export function generate(type, week, rng) {
 
 export const EXERCISE_TYPES = [
   { id: 'vocab-sprint', label: 'Vocab sprint (10 words)', skill: 'vocab' },
+  { id: 'speed-round', label: 'KA→EN speed round ⏱', skill: 'vocab' },
   { id: 'gap-fill', label: 'Fill the gap (write it)', skill: 'writing' },
   { id: 'qa', label: 'Answer the question (write it)', skill: 'writing' },
   { id: 'cloze', label: 'Cloze: endings & markers', skill: 'grammar' },
