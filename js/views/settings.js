@@ -1,7 +1,7 @@
 // views/settings.js — week override, TTS check, data export/reset.
 import { el, clear } from '../ui.js';
 import { getState, setState, getAll, openDB } from '../db.js';
-import { currentWeek } from '../lesson.js';
+import { currentWeek, calendarWeek, progressWeek } from '../lesson.js';
 import { hasKaVoice, speak, noVoiceMsg, voiceCount } from '../tts.js';
 import { remindersEnabled, setRemindersEnabled, checkForUpdate, reminderDiagnostics, sendTestNotification } from '../reminders.js';
 import { APP_VERSION } from '../app.js';
@@ -11,8 +11,17 @@ import { playBlob } from '../recorder.js';
 export async function renderSettingsView(container) {
   clear(container);
   const week = await currentWeek();
+  const calWeek = await calendarWeek();
+  const progWeek = await progressWeek();
   const override = await getState('weekOverride');
   const startDate = await getState('startDate');
+  const paceNote = override
+    ? ` (manual override — automatic would be week ${Math.min(calWeek, progWeek)}).`
+    : calWeek > progWeek
+      ? ` The calendar says week ${calWeek}, but the curriculum waits for what you've actually learned — do lessons and it advances.`
+      : progWeek > calWeek
+        ? ` You've learned ahead of schedule — the calendar unlocks week ${calWeek + 1} next.`
+        : '';
 
   const weekSel = el('select', {});
   weekSel.append(el('option', { value: '' }, 'automatic (from start date)'));
@@ -22,7 +31,7 @@ export async function renderSettingsView(container) {
     el('h2', {}, '⚙️ Settings'),
     el('div', {},
       el('h3', {}, 'Curriculum week'),
-      el('p', { class: 'small muted' }, `Started ${startDate || 'today'} · currently week ${week}. Override if the pace feels wrong — the curriculum won’t judge you.`),
+      el('p', { class: 'small muted' }, `Started ${startDate || 'today'} · currently week ${week}.${paceNote} Override below if the pace feels wrong — the curriculum won’t judge you.`),
       weekSel,
       el('button', {
         class: 'btn small', style: 'margin-top:8px', onclick: async () => {

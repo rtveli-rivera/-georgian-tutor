@@ -28,9 +28,17 @@ export function seededRng(seedStr) {
   };
 }
 
+// The week you're "in" = min(calendar, actual progress): the calendar can lag
+// behind you but never outrun you, so exercises, the question bank, missions
+// and the level map never demand material you haven't met. The Settings
+// override still wins over both.
 export async function currentWeek() {
   const manual = await getState('weekOverride');
   if (manual) return manual;
+  return Math.min(await calendarWeek(), await progressWeek());
+}
+
+export async function calendarWeek() {
   let start = await getState('startDate');
   if (!start) {
     start = dayKey();
@@ -38,6 +46,20 @@ export async function currentWeek() {
   }
   const days = Math.floor((Date.now() - new Date(start + 'T00:00:00').getTime()) / DAY);
   return Math.min(52, Math.max(1, Math.floor(days / 7) + 1));
+}
+
+// First week that still has unlearned scheduled content: you're in week N only
+// once everything from weeks 1..N-1 has actually been introduced to you.
+// User-added words (ids starting with 'u') are ignored — adding a word your
+// in-laws taught you must never re-gate the curriculum.
+export async function progressWeek() {
+  const doneGrammar = new Set(await getState('doneGrammar', []));
+  const introduced = new Set(await getState('introducedVocab', []));
+  for (let w = 1; w <= 52; w++) {
+    if (grammarForWeek(w).some(g => !doneGrammar.has(g.id))) return w;
+    if (vocabForWeek(w).some(v => !String(v.id).startsWith('u') && !introduced.has(v.id))) return w;
+  }
+  return 52;
 }
 
 // Rotation of production exercises by weekday (Sun..Sat).
