@@ -1,6 +1,6 @@
 // views/practice.js — free practice: pick any exercise type, endless rounds.
 import { el, clear } from '../ui.js';
-import { EXERCISE_TYPES, generate } from '../exercises.js';
+import { EXERCISE_TYPES, generate, buildVocabSprint } from '../exercises.js';
 import { renderExercise } from './exercise.js';
 import { currentWeek } from '../lesson.js';
 import { getState, setState } from '../db.js';
@@ -23,13 +23,15 @@ export async function renderPracticeView(container) {
     round(typeId);
   }
 
-  function round(typeId) {
+  async function round(typeId) {
     clear(arena);
     const scoreChip = el('span', { class: 'chip' }, `✓ ${score.right}/${score.total}`);
     const host = el('div', { class: 'card' });
     arena.append(el('div', { class: 'row spread', style: 'margin-bottom:8px' },
       el('h2', { style: 'margin:0' }, EXERCISE_TYPES.find(t => t.id === typeId).label), scoreChip), host);
-    const spec = generate(typeId, week, Math.random);
+    const spec = typeId === 'vocab-sprint'
+      ? await buildVocabSprint(Math.random)
+      : generate(typeId, week, Math.random);
     renderExercise(host, spec, async (r) => {
       score.total++;
       if (r.ok) score.right++;

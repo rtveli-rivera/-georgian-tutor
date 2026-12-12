@@ -3,7 +3,7 @@ import { el, clear, audioBtn, slowBtn, mdToHtml, feedback } from '../ui.js';
 import { generateToday, markGrammarDone, markVocabIntroduced, bumpStreak, seededRng, dayKey } from '../lesson.js';
 import { reviewSession } from './review.js';
 import { renderExercise, recordCompare } from './exercise.js';
-import { generate } from '../exercises.js';
+import { generate, buildVocabSprint } from '../exercises.js';
 import { DATA } from '../data.js';
 import { getState, setState, add } from '../db.js';
 import { speak } from '../tts.js';
@@ -11,6 +11,7 @@ import { speak } from '../tts.js';
 const STEP_META = [
   { key: 'warmup', label: 'Warm-up: shadowing', mins: 2 },
   { key: 'review', label: 'Reviews', mins: 8 },
+  { key: 'vocabSprint', label: 'Vocab sprint', mins: 3 },
   { key: 'new', label: 'New material', mins: 8 },
   { key: 'production', label: 'Production', mins: 5 },
   { key: 'speaker', label: 'Speaker mission', mins: 2 },
@@ -100,6 +101,7 @@ async function renderWizard(container, dateStr, saved) {
     switch (STEP_META[step] && STEP_META[step].key) {
       case 'warmup': return stepWarmup(host);
       case 'review': return stepReview(host);
+      case 'vocabSprint': return stepVocabSprint(host);
       case 'new': return stepNew(host);
       case 'production': return stepProduction(host);
       case 'speaker': return stepSpeaker(host);
@@ -134,6 +136,19 @@ async function renderWizard(container, dateStr, saved) {
     reviewSession(inner, plan.queue, (r) => {
       stats.reviews = r;
       host.append(el('div', { class: 'row', style: 'margin-top:10px' },
+        el('button', { class: 'btn', onclick: next }, 'Next → New material')));
+    });
+  }
+
+  // --- Vocab sprint: 10 conversational words, English → Georgian recall ---
+  async function stepVocabSprint(host) {
+    host.append(el('h2', {}, "3' · Vocab sprint"));
+    const inner = el('div');
+    host.append(inner);
+    const spec = await buildVocabSprint(rng);
+    renderExercise(inner, spec, (r) => {
+      stats.vocabSprint = r;
+      host.append(el('div', { class: 'row', style: 'margin-top:12px' },
         el('button', { class: 'btn', onclick: next }, 'Next → New material')));
     });
   }

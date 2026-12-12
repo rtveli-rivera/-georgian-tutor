@@ -62,6 +62,48 @@ export function genScramble(week, rng) {
 
 // (Listen & type removed — TTS-dependent; see backup/pre-voice-removal/)
 
+// --- Vocab sprint: 10 content words, English → Georgian recall ---
+// Function words (he/this/what) are excluded: this drill exists for the
+// forgettable conversational vocabulary — fruit, vegetables, car, in-laws.
+// Weighted toward words whose SRS card shows struggle (lapses, low ease)
+// or that haven't been reviewed in a while.
+const FUNCTION_POS = new Set(['pron', 'conj', 'postp', 'particle', 'num', 'interj']);
+const FUNCTION_TAGS = new Set(['core', 'verb-core', 'question', 'number']);
+
+export async function buildVocabSprint(rng, count = 10) {
+  const { getState } = await import('./db.js');
+  const { allCards } = await import('./cards.js');
+  const introduced = new Set(await getState('introducedVocab', []));
+  const srsByRef = new Map();
+  for (const card of await allCards()) {
+    if (card.type === 'vocab') srsByRef.set(card.refId, { card, srs: card.srs });
+  }
+
+  const pool = DATA.vocab.filter(v => introduced.has(v.id)
+    && !FUNCTION_POS.has(v.pos)
+    && !(v.tags || []).includes('question')
+    && !(v.tags || []).every(t => FUNCTION_TAGS.has(t)));
+  // The first curriculum weeks are nearly all function words — rather than
+  // padding the sprint with the he/this/what words this drill exists to
+  // avoid, skip it until real content vocabulary has been introduced
+  // (renderExercise shows a friendly note for a null spec).
+  if (pool.length < 3) return null;
+  count = Math.min(count, pool.length);
+
+  const scored = pool.map(v => {
+    const s = srsByRef.get(v.id);
+    const lapses = s ? (s.srs.lapses || 0) : 0;
+    const ease = s ? s.srs.ease : 2.5;
+    const stale = s && s.srs.due ? Math.max(0, (Date.now() - s.srs.due) / (7 * 86400000)) : 0;
+    return { v, cardId: s ? s.card.id : null, score: lapses * 2 + (2.5 - ease) + Math.min(2, stale) + rng() };
+  }).sort((a, b) => b.score - a.score);
+
+  const items = scored.slice(0, count).map(x => ({
+    ka: x.v.ka, en: x.v.en, pron: x.v.pron, verify: !!x.v.verify, cardId: x.cardId,
+  }));
+  return { type: 'vocab-sprint', skill: 'vocab', items };
+}
+
 // --- Fill the gap, WRITING it (workbook-style, à la Javakhidze) ---
 // Half the items come from the curated grammar drills (typed instead of
 // multiple-choice), half are vocab sentences with the headword blanked out.
@@ -212,6 +254,7 @@ export function generate(type, week, rng) {
 }
 
 export const EXERCISE_TYPES = [
+  { id: 'vocab-sprint', label: 'Vocab sprint (10 words)', skill: 'vocab' },
   { id: 'gap-fill', label: 'Fill the gap (write it)', skill: 'writing' },
   { id: 'qa', label: 'Answer the question (write it)', skill: 'writing' },
   { id: 'cloze', label: 'Cloze: endings & markers', skill: 'grammar' },

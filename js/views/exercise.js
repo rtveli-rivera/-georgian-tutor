@@ -4,6 +4,9 @@ import { normalize, checkForm } from '../conjugation.js';
 import { DATA } from '../data.js';
 import { scoreKeywords } from '../exercises.js';
 import { startRecording, stopRecording, isRecording, playBlob, saveRecording } from '../recorder.js';
+import { schedule } from '../srs.js';
+import { saveCard, logReview } from '../cards.js';
+import { get } from '../db.js';
 
 // onDone({ok: bool|null, score?: string}) — called once when the learner finishes.
 export function renderExercise(container, spec, onDone) {
@@ -18,6 +21,7 @@ export function renderExercise(container, spec, onDone) {
     case 'translate': return rTranslate(container, spec, done);
     case 'conj-slot': return rConjSlot(container, spec, done);
     case 'scramble': return rScramble(container, spec, done);
+    case 'vocab-sprint': return rVocabSprint(container, spec, done);
     case 'gap-fill': return rGapFill(container, spec, done);
     case 'qa': return rQA(container, spec, done);
     case 'register': return rRegister(container, spec, done);
@@ -144,6 +148,72 @@ function rScramble(c, spec, done) {
 }
 
 // (Listen & type removed — TTS-dependent; see backup/pre-voice-removal/)
+
+// --- Vocab sprint: EN → KA recall, misses recycle until all cleared ---
+function rVocabSprint(c, spec, done) {
+  const queue = [...spec.items];
+  const total = queue.length;
+  let firstTry = 0, seen = 0;
+  const missed = new Set();
+  const stage = el('div');
+  c.append(
+    el('p', { class: 'muted' }, `⚡ Vocab sprint — ${total} words. Say the Georgian out loud (or in your head), then reveal. Misses come back until you clear them all.`),
+    stage);
+  round();
+
+  function round() {
+    clear(stage);
+    if (!queue.length) {
+      stage.append(feedback(missed.size === 0, missed.size === 0
+        ? `All ${total} on the first try — შესანიშნავია! 🎉`
+        : `Cleared all ${total} · ${firstTry} on the first try. The ${missed.size} you missed are queued for review again.`));
+      done({ ok: missed.size <= 3, score: `${firstTry}/${total}` });
+      return;
+    }
+    const item = queue[0];
+    const isRetry = missed.has(item.ka);
+    const reveal = el('div');
+    stage.append(
+      el('p', { class: 'small muted' }, `word ${Math.min(seen + 1, total)}/${total}${isRetry ? ' · again' : ''} · ${queue.length} left`),
+      el('div', { class: 'en', style: 'font-size:1.5rem;margin:12px 0' }, '🇬🇧 ', item.en),
+      reveal);
+    reveal.append(el('button', {
+      class: 'btn', onclick: () => {
+        clear(reveal);
+        reveal.append(
+          el('div', { class: 'ka' }, item.ka, ' ', audioBtn(item.ka)),
+          item.pron ? el('p', { class: 'small muted' }, '🗣 ', item.pron) : '',
+          item.verify ? el('span', { class: 'verify-flag' }, '⚑ verify with speaker') : '',
+          el('div', { class: 'row', style: 'margin-top:12px' },
+            el('button', { class: 'btn green', onclick: () => grade(true) }, '✓ Knew it'),
+            el('button', { class: 'btn secondary', onclick: () => grade(false) }, '✗ Didn’t')));
+      },
+    }, 'Show the Georgian'));
+
+    async function grade(knew) {
+      queue.shift();
+      if (!isRetry) { seen++; if (knew) firstTry++; }
+      if (!knew) {
+        if (!missed.has(item.ka)) {
+          missed.add(item.ka);
+          // A sprint miss is a real lapse: put the word's SRS card back in play.
+          if (item.cardId) {
+            try {
+              const card = await get('cards', item.cardId);
+              if (card) {
+                card.srs = schedule(card.srs, 1);
+                await saveCard(card);
+                await logReview(card.id, 1, card.front);
+              }
+            } catch { /* non-fatal */ }
+          }
+        }
+        queue.push(item);
+      }
+      round();
+    }
+  }
+}
 
 // --- Fill the gap, writing it (workbook-style) ---
 function rGapFill(c, spec, done) {

@@ -76,17 +76,20 @@ permission). The rules, identical to Plant Tracker's reminder engine:
   re-check while open). Apple doesn't allow background notifications without a
   push server, and this app deliberately has no server.
 
-## The daily lesson (~25 min)
+## The daily lesson (~27 min)
 
-1. **2' warm-up** — shadow 3 sentences from yesterday (TTS model + record-and-compare).
+1. **2' warm-up** — read 3 of yesterday's sentences aloud, record and listen back.
 2. **8' reviews** — SM-2 spaced repetition, word cards and sentence cards interleaved.
    Keyboard: **Space** flips, **1–4** grades (Again / Hard / Good / Easy).
-3. **8' new material** — a grammar micro-lesson (Mon/Thu) or 6–8 new words, always
+3. **3' vocab sprint** — 10 conversational content words (fruit, bazaar, in-laws —
+   never he/this/what), English → Georgian recall; misses recycle until cleared
+   and drop that word's SRS card back into review.
+4. **8' new material** — a grammar micro-lesson (Mon/Thu) or 6–8 new words, always
    introduced through a short everyday-Tbilisi dialogue.
-4. **5' production** — rotating exercise: translation, conjugation slot machine,
-   unscramble, listen-and-type, register switch; Wednesday = cluster ladder,
-   Saturday = 60-second free talk (recorded and archived).
-5. **2' speaker mission** — a concrete task for your next conversation with a native
+5. **5' production** — rotating written/spoken exercise: translation, conjugation
+   slot machine, gap-fill, written Q&A, register switch; Wednesday = cluster
+   ladder, Saturday = 60-second free talk (recorded and archived).
+6. **2' speaker mission** — a concrete task for your next conversation with a native
    speaker, with the phrases you'll need and the questions they may ask back.
    Log what tripped you up; future lessons lean into it.
 
